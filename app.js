@@ -38,7 +38,11 @@ export function createController({ store, view, today }) {
     view.showList(result.items);
   }
 
-  function submit({ id, ...input }) {
+  function submit({ id, ...input }, { dateIncomplete = false } = {}) {
+    if (dateIncomplete) {
+      view.showError(message({ reason: 'invalid', invalid: ['lentOn'] }));
+      return;
+    }
     const result = id ? store.update(id, input, today()) : store.add(input, today());
     if (apply(result)) view.resetForm();
   }
@@ -70,7 +74,7 @@ export function createController({ store, view, today }) {
   return { refresh, submit, markReturned, reopen, remove, restore };
 }
 
-export function domView(document, today, actions) {
+export function domView(document, today, actions, confirm) {
   const form = document.querySelector('#loan-form');
   const save = document.querySelector('#save');
   const cancel = document.querySelector('#cancel');
@@ -79,18 +83,28 @@ export function domView(document, today, actions) {
   const nothingOut = document.querySelector('#nothing-out');
   const past = document.querySelector('#history');
 
+  // Set when the owner chose a date (or the form shows an item's own date).
+  let dateChosen = false;
+  form.elements.lentOn.addEventListener('input', () => { dateChosen = true; });
+
+  function syncDay() {
+    form.elements.lentOn.max = today();
+    if (!dateChosen) form.elements.lentOn.value = today();
+  }
+
   function resetForm() {
     form.reset();
     // reset() leaves a hidden input as the script set it.
     form.elements.id.value = '';
-    form.elements.lentOn.value = today();
-    form.elements.lentOn.max = today();
+    dateChosen = false;
+    syncDay();
     save.textContent = 'Felírom';
     cancel.hidden = true;
     form.elements.thing.focus();
   }
 
   function fillForm(item) {
+    dateChosen = true;
     for (const field of ['id', 'thing', 'borrower', 'lentOn']) form.elements[field].value = item[field];
     save.textContent = 'Javítás mentése';
     cancel.hidden = false;
@@ -137,8 +151,10 @@ export function domView(document, today, actions) {
     form,
     cancel,
     resetForm,
+    syncDay,
+    dateIncomplete: () => Boolean(form.elements.lentOn.validity?.badInput),
     editingId: () => form.elements.id.value,
-    confirm: (question) => window.confirm(question),
+    confirm,
     showError(text) {
       error.textContent = text;
     },
@@ -151,7 +167,8 @@ export function domView(document, today, actions) {
   };
 }
 
-function offerDownload(document, text, name) {
+function offerDownload(window, text, name) {
+  const { document, URL, Blob } = window;
   const link = document.createElement('a');
   link.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
   link.download = name;
@@ -159,8 +176,8 @@ function offerDownload(document, text, name) {
   setTimeout(() => URL.revokeObjectURL(link.href), 0);
 }
 
-if (typeof document !== 'undefined') {
-  const today = () => localDay(new Date());
+export function start(window, today = () => localDay(new Date())) {
+  const { document, navigator, FormData } = window;
   // Reading `localStorage` itself throws when the browser blocks storage.
   const backend = {
     getItem: (key) => window.localStorage.getItem(key),
@@ -172,22 +189,28 @@ if (typeof document !== 'undefined') {
     markReturned: (id) => controller.markReturned(id),
     reopen: (id) => controller.reopen(id),
     remove: (id) => controller.remove(id),
-  });
+  }, (question) => window.confirm(question));
   controller = createController({ store, view, today });
 
   view.form.addEventListener('submit', (event) => {
     event.preventDefault();
-    controller.submit(Object.fromEntries(new FormData(view.form)));
+    view.syncDay();
+    controller.submit(Object.fromEntries(new FormData(view.form)), { dateIncomplete: view.dateIncomplete() });
   });
   view.cancel.addEventListener('click', () => {
     view.showError('');
     view.resetForm();
   });
+  // Coming back to an open page: the day may have changed since.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    view.syncDay();
+    controller.refresh();
+  });
 
   document.querySelector('#backup').addEventListener('click', () => {
     try {
-      const text = store.backup();
-      offerDownload(document, text, `kolcsonadtam-${today()}.json`);
+      offerDownload(window, store.backup(), `kolcsonadtam-${today()}.json`);
     } catch (error) {
       console.error('Backup failed', error);
       view.showError('Nem sikerült a mentés fájlba.');
@@ -210,8 +233,10 @@ if (typeof document !== 'undefined') {
   view.resetForm();
   controller.refresh();
 
-  if ('serviceWorker' in navigator) {
+  if (navigator && 'serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js')
       .catch((error) => console.error('Offline layer could not be registered', error));
   }
 }
+
+if (typeof document !== 'undefined') start(window);
