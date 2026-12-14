@@ -88,6 +88,8 @@ export function domView(document, today, actions, confirm) {
   form.elements.lentOn.addEventListener('input', () => { dateChosen = true; });
 
   function syncDay() {
+    // Writing max or value wipes a half-typed date: leave it for the save to refuse.
+    if (form.elements.lentOn.validity?.badInput) return;
     form.elements.lentOn.max = today();
     if (!dateChosen) form.elements.lentOn.value = today();
   }
@@ -96,6 +98,8 @@ export function domView(document, today, actions, confirm) {
     form.reset();
     // reset() leaves a hidden input as the script set it.
     form.elements.id.value = '';
+    // Clears a half-typed date too, which would otherwise keep syncDay out.
+    form.elements.lentOn.value = '';
     dateChosen = false;
     syncDay();
     save.textContent = 'Felírom';
@@ -152,7 +156,7 @@ export function domView(document, today, actions, confirm) {
     cancel,
     resetForm,
     syncDay,
-    dateIncomplete: () => Boolean(form.elements.lentOn.validity?.badInput),
+    dateIncomplete: () => Boolean(form.elements.lentOn.validity?.badInput) || form.elements.lentOn.value === '',
     editingId: () => form.elements.id.value,
     confirm,
     showError(text) {
@@ -194,6 +198,7 @@ export function start(window, today = () => localDay(new Date())) {
 
   view.form.addEventListener('submit', (event) => {
     event.preventDefault();
+    // Refreshes an untouched date after midnight; a half-typed one is left alone.
     view.syncDay();
     controller.submit(Object.fromEntries(new FormData(view.form)), { dateIncomplete: view.dateIncomplete() });
   });

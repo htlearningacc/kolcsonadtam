@@ -1,6 +1,8 @@
 // Offline layer (KOLCSON-DEC-005): the fresh file when there is a network, the cached one without.
 const PREFIX = 'kolcsonadtam-';
-const CACHE = `${PREFIX}v2`;
+const CACHE = `${PREFIX}v3`;
+// Carried by index.html: a foreign page has the same type but not this.
+const MARKER = '<meta name="application-name" content="kolcsonadtam">';
 const FILES = [
   './', 'index.html', 'style.css', 'app.js', 'logic.js', 'storage.js',
   'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
@@ -20,9 +22,10 @@ self.addEventListener('activate', (event) => {
 });
 
 // An error page, or a sign-in page of a public network, is not our file.
-function isUsable(response, cached) {
+async function isUsable(response, cached) {
   const type = (r) => (r.headers.get('content-type') ?? '').split(';')[0];
-  return response.ok && !response.redirected && type(response) === type(cached);
+  if (!response.ok || response.redirected || type(response) !== type(cached)) return false;
+  return type(response) !== 'text/html' || (await response.clone().text()).includes(MARKER);
 }
 
 async function answer(request) {
@@ -31,7 +34,7 @@ async function answer(request) {
   try {
     // no-cache: ask the server, not the browser's own HTTP cache.
     const response = await fetch(request.url, { cache: 'no-cache' });
-    if (cached && !isUsable(response, cached)) return cached;
+    if (cached && !(await isUsable(response, cached))) return cached;
     if (response.ok && !response.redirected) await cache.put(request, response.clone());
     return response;
   } catch (error) {
