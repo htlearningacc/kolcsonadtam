@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kölcsönadtam</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <meta name="theme-color" content="#121212">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <main>
+    <h1>Kölcsönadtam</h1>
+    <form id="loan-form" novalidate>
+      <input name="id" type="hidden">
+      <label>Mit adtál kölcsön?<input name="thing" autocomplete="off" placeholder="pl. fúrógép"></label>
+      <label>Kinek?<input name="borrower" autocomplete="off" placeholder="keresztnév"></label>
+      <label>Mikor?<input name="lentOn" type="date"></label>
+      <button type="submit" id="save">Felírom</button>
+      <button type="button" id="cancel" hidden>Mégse</button>
+    </form>
+    <p id="error" role="alert"></p>
+    <h2>Kint van</h2>
+    <p id="nothing-out" hidden>Jelenleg semmi nincs kint.</p>
+    <ul id="loans"></ul>
+    <h2>Visszakaptam</h2>
+    <ul id="history"></ul>
+    <h2>Mentés</h2>
+    <p>A fájlban a kölcsönkérők neve is benne van.</p>
+    <button type="button" id="backup">Mentés fájlba</button>
+    <label>Visszatöltés fájlból<input id="restore" type="file" accept=".json,application/json"></label>
+  </main>
+</body>
+</html>
